@@ -4,27 +4,49 @@
       "id": "u-owner",
       "name": "林业主",
       "role": "owner",
-      "title": "建设单位项目经理"
+      "title": "建设单位项目经理",
+      "status": "active",
+      "company": "东城建设办",
+      "contact": "13800138001"
     },
     {
       "id": "u-contractor",
       "name": "周承包",
       "role": "contractor",
-      "title": "施工单位负责人"
+      "title": "施工单位负责人",
+      "status": "active",
+      "company": "启明市政",
+      "contact": "13800138002"
     },
     {
       "id": "u-supervisor",
       "name": "许监理",
       "role": "supervisor",
-      "title": "监理工程师"
+      "title": "监理工程师",
+      "status": "active",
+      "company": "正衡监理",
+      "contact": "13800138003"
     },
     {
       "id": "u-finance",
       "name": "陈财务",
       "role": "finance",
-      "title": "结算专员"
+      "title": "结算专员",
+      "status": "active",
+      "company": "东城建设办",
+      "contact": "13800138004"
+    },
+    {
+      "id": "u-admin",
+      "name": "管系统",
+      "role": "admin",
+      "title": "系统管理员",
+      "status": "active",
+      "company": "平台运营",
+      "contact": "13800138000"
     }
   ],
+  "registrationRequests": [],
   "projects": [
     {
       "id": "p-river",
@@ -42,7 +64,7 @@
       "statusText": "施工中",
       "riskLevel": "中",
       "deadline": "2026-07-22",
-      "updatedAt": "2026-06-18T01:27:47.345Z",
+      "updatedAt": "2026-06-18T01:50:08.256Z",
       "progressReports": [
         {
           "id": "r-seed-1",
@@ -51,18 +73,18 @@
           "summary": "主路基层完成，亲水平台钢构安装完成 70%。",
           "blockers": "夜间噪声审批未批复，西侧铺装班组暂缓进场。",
           "reporter": "周承包",
-          "createdAt": "2026-06-18T01:27:47.345Z"
+          "createdAt": "2026-06-18T01:50:08.256Z"
         }
       ],
       "acceptanceRequests": [],
       "settlementRequests": [],
       "events": [
         {
-          "id": "e-b3c7b291",
+          "id": "e-ec21f201",
           "type": "立项",
           "actor": "系统",
           "message": "项目已进入施工进度跟踪。",
-          "createdAt": "2026-06-18T01:27:47.345Z"
+          "createdAt": "2026-06-18T01:50:08.256Z"
         }
       ]
     },
@@ -82,7 +104,7 @@
       "statusText": "待验收",
       "riskLevel": "低",
       "deadline": "2026-06-29",
-      "updatedAt": "2026-06-18T01:27:47.345Z",
+      "updatedAt": "2026-06-18T01:50:08.256Z",
       "progressReports": [
         {
           "id": "r-seed-2",
@@ -91,7 +113,7 @@
           "summary": "屋面防水、墙面修补和电路整理均已完成。",
           "blockers": "等待建设单位组织联合验收。",
           "reporter": "周承包",
-          "createdAt": "2026-06-18T01:27:47.345Z"
+          "createdAt": "2026-06-18T01:50:08.256Z"
         }
       ],
       "acceptanceRequests": [
@@ -102,7 +124,7 @@
           "status": "pending",
           "statusText": "待验收",
           "requestedBy": "周承包",
-          "requestedAt": "2026-06-18T01:27:47.345Z",
+          "requestedAt": "2026-06-18T01:50:08.256Z",
           "reviewedBy": "",
           "reviewedAt": "",
           "comment": ""
@@ -111,11 +133,11 @@
       "settlementRequests": [],
       "events": [
         {
-          "id": "e-afcd143a",
+          "id": "e-2b859678",
           "type": "验收申请",
           "actor": "周承包",
           "message": "提交教学楼二至四层修缮工程验收。",
-          "createdAt": "2026-06-18T01:27:47.345Z"
+          "createdAt": "2026-06-18T01:50:08.256Z"
         }
       ]
     }

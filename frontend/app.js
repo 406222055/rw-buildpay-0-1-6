@@ -1,10 +1,28 @@
 const state = {
   data: null,
   selectedProjectId: "",
-  selectedUserId: "u-contractor"
+  selectedUserId: "u-contractor",
+  currentPage: "projects"
+};
+
+const PAGE_TITLES = {
+  projects: {
+    title: "工程项目进度与验收结算平台",
+    desc: "最小闭环：施工进度上报、完工验收、结算申请、财务确认。"
+  },
+  register: {
+    title: "施工单位注册",
+    desc: "填写企业信息提交注册申请，由管理员审核后激活账号。"
+  },
+  approval: {
+    title: "注册审批管理",
+    desc: "审核施工单位注册申请，通过或拒绝均需记录。"
+  }
 };
 
 const els = {
+  pageTitle: document.querySelector("#pageTitle"),
+  pageDesc: document.querySelector("#pageDesc"),
   stats: document.querySelector("#stats"),
   roleSelect: document.querySelector("#roleSelect"),
   projectList: document.querySelector("#projectList"),
@@ -18,7 +36,18 @@ const els = {
   acceptanceForm: document.querySelector("#acceptanceForm"),
   reviewForm: document.querySelector("#reviewForm"),
   settlementForm: document.querySelector("#settlementForm"),
-  payForm: document.querySelector("#payForm")
+  payForm: document.querySelector("#payForm"),
+  pages: {
+    projects: document.querySelector("#page-projects"),
+    register: document.querySelector("#page-register"),
+    approval: document.querySelector("#page-approval")
+  },
+  navBtns: document.querySelectorAll(".nav-btn"),
+  registerForm: document.querySelector("#registerForm"),
+  myRegistrationList: document.querySelector("#myRegistrationList"),
+  approvalStats: document.querySelector("#approvalStats"),
+  pendingApprovalList: document.querySelector("#pendingApprovalList"),
+  approvalHistoryList: document.querySelector("#approvalHistoryList")
 };
 
 function money(value) {
@@ -55,6 +84,17 @@ function currentUser() {
   return state.data?.users.find(user => user.id === state.selectedUserId) || state.data?.users[0];
 }
 
+function isAdmin() {
+  return currentUser()?.role === "admin";
+}
+
+function isContractorActive() {
+  const user = currentUser();
+  if (!user) return false;
+  if (user.role !== "contractor") return true;
+  return user.status === "active";
+}
+
 async function request(path, options = {}) {
   const response = await fetch(path, {
     headers: { "Content-Type": "application/json" },
@@ -72,6 +112,9 @@ async function loadData(keepSelection = true) {
   if (!keepSelection || !state.data.projects.some(project => project.id === state.selectedProjectId)) {
     state.selectedProjectId = state.data.projects[0]?.id || "";
   }
+  if (!state.data.users.some(user => user.id === state.selectedUserId)) {
+    state.selectedUserId = state.data.users[0]?.id || "";
+  }
   render();
 }
 
@@ -82,7 +125,33 @@ function badgeClass(status) {
   return "";
 }
 
+function regBadgeClass(status) {
+  if (status === "approved") return "green";
+  if (status === "pending") return "amber";
+  if (status === "rejected") return "red";
+  return "";
+}
+
+function switchPage(pageName) {
+  if (!PAGE_TITLES[pageName]) return;
+  if (pageName === "approval" && !isAdmin()) {
+    showToast("仅管理员可访问审批页面", "error");
+    return;
+  }
+  state.currentPage = pageName;
+  els.pageTitle.textContent = PAGE_TITLES[pageName].title;
+  els.pageDesc.textContent = PAGE_TITLES[pageName].desc;
+  Object.entries(els.pages).forEach(([key, el]) => {
+    if (el) el.classList.toggle("active", key === pageName);
+  });
+  els.navBtns.forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.page === pageName);
+  });
+  render();
+}
+
 function renderStats() {
+  if (!els.stats) return;
   const { stats } = state.data;
   els.stats.innerHTML = [
     ["项目数", stats.projectCount],
@@ -97,12 +166,21 @@ function renderStats() {
 
 function renderUsers() {
   els.roleSelect.innerHTML = state.data.users
-    .map(user => `<option value="${user.id}">${user.name}｜${user.title}</option>`)
+    .map(user => {
+      const statusText = user.status === "active" ? "已激活" : user.status === "pending" ? "待审批" : "未激活";
+      const statusClass = user.status || "inactive";
+      return `<option value="${user.id}">${user.name}｜${user.title}<span class="user-status ${statusClass}">${statusText}</span></option>`;
+    })
     .join("");
   els.roleSelect.value = state.selectedUserId;
+
+  document.querySelectorAll(".admin-only").forEach(el => {
+    el.classList.toggle("visible", isAdmin());
+  });
 }
 
 function renderProjectList() {
+  if (!els.projectList) return;
   els.projectList.innerHTML = state.data.projects
     .map(project => {
       const active = project.id === state.selectedProjectId ? " active" : "";
@@ -121,6 +199,7 @@ function renderProjectList() {
 }
 
 function renderSummary(project) {
+  if (!els.projectSummary || !project) return;
   els.projectSummary.innerHTML = `
     <div class="summary-grid">
       <div class="summary-main">
@@ -137,6 +216,7 @@ function renderSummary(project) {
 }
 
 function renderFlow(project) {
+  if (!els.flow || !project) return;
   const indexByStatus = {
     in_progress: 0,
     ready_acceptance: 1,
@@ -157,6 +237,7 @@ function renderFlow(project) {
 }
 
 function renderTimeline(project) {
+  if (!els.timeline || !project) return;
   const events = [...project.events].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   els.timeline.innerHTML = `
     <div class="timeline">
@@ -174,6 +255,7 @@ function renderTimeline(project) {
 }
 
 function setFormDisabled(form, disabled) {
+  if (!form) return;
   form.setAttribute("aria-disabled", disabled ? "true" : "false");
   [...form.elements].forEach(element => {
     if (element.tagName !== "BUTTON") return;
@@ -182,6 +264,8 @@ function setFormDisabled(form, disabled) {
 }
 
 function renderForms(project) {
+  if (!project) return;
+
   els.progressForm.progress.value = project.progress;
   els.progressForm.stage.value = project.stage;
   els.progressForm.summary.value = "";
@@ -200,23 +284,150 @@ function renderForms(project) {
   const hasPendingSettlement = project.settlementRequests.some(item => item.status === "pending");
   const hasPaidSettlement = project.settlementRequests.some(item => item.status === "paid");
 
-  setFormDisabled(els.progressForm, project.status === "settled");
-  setFormDisabled(els.acceptanceForm, project.progress < 100 || hasPendingAcceptance || hasApprovedAcceptance);
+  const contractorBlocked = !isContractorActive();
+
+  setFormDisabled(els.progressForm, project.status === "settled" || contractorBlocked);
+  setFormDisabled(els.acceptanceForm, project.progress < 100 || hasPendingAcceptance || hasApprovedAcceptance || contractorBlocked);
   setFormDisabled(els.reviewForm, !hasPendingAcceptance);
-  setFormDisabled(els.settlementForm, !hasApprovedAcceptance || hasPendingSettlement || hasPaidSettlement);
+  setFormDisabled(els.settlementForm, !hasApprovedAcceptance || hasPendingSettlement || hasPaidSettlement || contractorBlocked);
   setFormDisabled(els.payForm, !hasPendingSettlement);
+}
+
+function renderMyRegistrations() {
+  if (!els.myRegistrationList) return;
+  const user = currentUser();
+  const allRegs = state.data.registrationRequests || [];
+  const myRegs = allRegs.filter(r => {
+    if (user.role === "contractor" && user.company) {
+      return r.companyName === user.company;
+    }
+    return r.contactPerson === user.name;
+  }).sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+
+  if (myRegs.length === 0) {
+    els.myRegistrationList.innerHTML = `<div class="empty-state">暂无申请记录</div>`;
+    return;
+  }
+
+  els.myRegistrationList.innerHTML = myRegs.map(reg => `
+    <div class="reg-card">
+      <div class="reg-card-head">
+        <strong>${reg.companyName}</strong>
+        <span class="badge ${regBadgeClass(reg.status)}">${reg.statusText}</span>
+      </div>
+      <div class="reg-card-meta">
+        <span>联系人：${reg.contactPerson}</span>
+        <span>联系方式：${reg.contactInfo}</span>
+        <span>提交时间：${dateTime(reg.submittedAt)}</span>
+        ${reg.reviewedAt ? `<span>审批时间：${dateTime(reg.reviewedAt)}</span>` : ""}
+        ${reg.reviewedBy ? `<span>审批人：${reg.reviewedBy}</span>` : ""}
+      </div>
+      ${reg.rejectReason ? `<div class="reject-reason">拒绝原因：${reg.rejectReason}</div>` : ""}
+    </div>
+  `).join("");
+}
+
+function renderApprovalStats() {
+  if (!els.approvalStats) return;
+  const regs = state.data.registrationRequests || [];
+  const pending = regs.filter(r => r.status === "pending").length;
+  const approved = regs.filter(r => r.status === "approved").length;
+  const rejected = regs.filter(r => r.status === "rejected").length;
+
+  els.approvalStats.innerHTML = [
+    ["待审批", pending, "amber"],
+    ["已通过", approved, "green"],
+    ["已拒绝", rejected, "red"]
+  ].map(([label, value, color]) => `
+    <div class="stat">
+      <span>${label}</span>
+      <strong style="color: var(--${color})">${value}</strong>
+    </div>
+  `).join("");
+}
+
+function renderPendingApprovals() {
+  if (!els.pendingApprovalList) return;
+  const regs = (state.data.registrationRequests || []).filter(r => r.status === "pending");
+
+  if (regs.length === 0) {
+    els.pendingApprovalList.innerHTML = `<div class="empty-state">暂无待审批的注册申请</div>`;
+    return;
+  }
+
+  els.pendingApprovalList.innerHTML = `<div class="approval-list">${regs.map(reg => `
+    <div class="approval-card" data-reg-id="${reg.id}">
+      <div class="approval-card-head">
+        <strong>${reg.companyName}</strong>
+        <span class="badge amber">待审批</span>
+      </div>
+      <div class="approval-card-info">
+        <span>联系人：${reg.contactPerson}</span>
+        <span>联系方式：${reg.contactInfo}</span>
+        <span>提交时间：${dateTime(reg.submittedAt)}</span>
+        <span>申请编号：${reg.id}</span>
+      </div>
+      <div class="approval-actions">
+        <label>拒绝原因（拒绝时必填）
+          <textarea name="rejectReason_${reg.id}" rows="2" placeholder="如拒绝请填写原因"></textarea>
+        </label>
+        <button type="button" class="btn-approve" data-action="approve" data-reg-id="${reg.id}">通过</button>
+        <button type="button" class="btn-reject" data-action="reject" data-reg-id="${reg.id}">拒绝</button>
+      </div>
+    </div>
+  `).join("")}</div>`;
+}
+
+function renderApprovalHistory() {
+  if (!els.approvalHistoryList) return;
+  const regs = (state.data.registrationRequests || [])
+    .filter(r => r.status !== "pending")
+    .sort((a, b) => new Date(b.reviewedAt) - new Date(a.reviewedAt));
+
+  if (regs.length === 0) {
+    els.approvalHistoryList.innerHTML = `<div class="empty-state">暂无审批历史记录</div>`;
+    return;
+  }
+
+  els.approvalHistoryList.innerHTML = `<div class="approval-list">${regs.map(reg => `
+    <div class="history-card">
+      <div class="history-card-head">
+        <strong>${reg.companyName}</strong>
+        <span class="badge ${regBadgeClass(reg.status)}">${reg.statusText}</span>
+      </div>
+      <div class="history-card-meta">
+        <span>联系人：${reg.contactPerson}</span>
+        <span>联系方式：${reg.contactInfo}</span>
+        <span>提交时间：${dateTime(reg.submittedAt)}</span>
+      </div>
+      <div class="history-review">
+        <span>审批人：${reg.reviewedBy}｜审批时间：${dateTime(reg.reviewedAt)}</span>
+        ${reg.rejectReason ? `<div class="reject-reason" style="margin-top:6px">拒绝原因：${reg.rejectReason}</div>` : ""}
+      </div>
+    </div>
+  `).join("")}</div>`;
 }
 
 function render() {
   if (!state.data) return;
-  const project = currentProject();
-  renderStats();
+
   renderUsers();
-  renderProjectList();
-  renderSummary(project);
-  renderFlow(project);
-  renderTimeline(project);
-  renderForms(project);
+
+  if (state.currentPage === "projects") {
+    const project = currentProject();
+    renderStats();
+    renderProjectList();
+    renderSummary(project);
+    renderFlow(project);
+    renderTimeline(project);
+    renderForms(project);
+  } else if (state.currentPage === "register") {
+    renderMyRegistrations();
+  } else if (state.currentPage === "approval") {
+    renderApprovalStats();
+    renderPendingApprovals();
+    renderApprovalHistory();
+  }
 }
 
 async function postAction(path, body) {
@@ -224,7 +435,17 @@ async function postAction(path, body) {
     method: "POST",
     body: JSON.stringify(body)
   });
-  state.data.projects = state.data.projects.map(project => (project.id === payload.project.id ? payload.project : project));
+  if (payload.project) {
+    state.data.projects = state.data.projects.map(project => (project.id === payload.project.id ? payload.project : project));
+  }
+  if (payload.users) {
+    state.data.users = payload.users;
+  }
+  if (payload.request) {
+    state.data.registrationRequests = state.data.registrationRequests.map(r =>
+      r.id === payload.request.id ? payload.request : r
+    );
+  }
   render();
 }
 
@@ -232,14 +453,65 @@ function formData(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
+async function handleRegisterSubmit(event) {
+  event.preventDefault();
+  const body = formData(els.registerForm);
+  try {
+    const payload = await request("/api/register", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+    if (payload.request) {
+      state.data.registrationRequests.unshift(payload.request);
+    }
+    els.registerForm.reset();
+    showToast("注册申请已提交，请等待管理员审核");
+    render();
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+async function handleApprovalAction(event) {
+  const btn = event.target.closest("[data-action]");
+  if (!btn) return;
+  const regId = btn.dataset.regId;
+  const action = btn.dataset.action;
+  const user = currentUser();
+
+  try {
+    const body = { reviewedBy: user.name };
+    if (action === "reject") {
+      const textarea = document.querySelector(`textarea[name="rejectReason_${regId}"]`);
+      const reason = textarea?.value.trim();
+      if (!reason) {
+        showToast("拒绝时必须填写拒绝原因", "error");
+        return;
+      }
+      body.rejectReason = reason;
+    }
+    await postAction(`/api/registration-requests/${regId}/${action}`, body);
+    showToast(action === "approve" ? "已通过注册申请，账号已激活" : "已拒绝注册申请");
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
 function bindEvents() {
   els.roleSelect.addEventListener("change", event => {
     state.selectedUserId = event.target.value;
+    if (state.currentPage === "approval" && !isAdmin()) {
+      switchPage("projects");
+    }
     render();
   });
 
   els.reloadBtn.addEventListener("click", () => {
     loadData(true).then(() => showToast("已刷新")).catch(error => showToast(error.message, "error"));
+  });
+
+  els.navBtns.forEach(btn => {
+    btn.addEventListener("click", () => switchPage(btn.dataset.page));
   });
 
   els.projectList.addEventListener("click", event => {
@@ -251,6 +523,10 @@ function bindEvents() {
 
   els.progressForm.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!isContractorActive()) {
+      showToast("账号未激活，无法进行操作，请联系管理员", "error");
+      return;
+    }
     const project = currentProject();
     const user = currentUser();
     const body = formData(els.progressForm);
@@ -266,6 +542,10 @@ function bindEvents() {
 
   els.acceptanceForm.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!isContractorActive()) {
+      showToast("账号未激活，无法进行操作，请联系管理员", "error");
+      return;
+    }
     const project = currentProject();
     const user = currentUser();
     const body = formData(els.acceptanceForm);
@@ -294,6 +574,10 @@ function bindEvents() {
 
   els.settlementForm.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!isContractorActive()) {
+      showToast("账号未激活，无法进行操作，请联系管理员", "error");
+      return;
+    }
     const project = currentProject();
     const user = currentUser();
     const body = formData(els.settlementForm);
@@ -321,6 +605,10 @@ function bindEvents() {
       showToast(error.message, "error");
     }
   });
+
+  els.registerForm.addEventListener("submit", handleRegisterSubmit);
+
+  els.pendingApprovalList.addEventListener("click", handleApprovalAction);
 }
 
 bindEvents();

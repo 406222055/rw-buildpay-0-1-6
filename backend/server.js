@@ -20,6 +20,18 @@ const REVIEW_DECISIONS = {
   rejected: "退回整改"
 };
 
+const REGISTRATION_STATUS = {
+  pending: "待审批",
+  approved: "已通过",
+  rejected: "已拒绝"
+};
+
+const USER_STATUS = {
+  active: "已激活",
+  inactive: "未激活",
+  pending: "待审批"
+};
+
 function now() {
   return new Date().toISOString();
 }
@@ -32,11 +44,13 @@ function seedData() {
   const time = now();
   return {
     users: [
-      { id: "u-owner", name: "林业主", role: "owner", title: "建设单位项目经理" },
-      { id: "u-contractor", name: "周承包", role: "contractor", title: "施工单位负责人" },
-      { id: "u-supervisor", name: "许监理", role: "supervisor", title: "监理工程师" },
-      { id: "u-finance", name: "陈财务", role: "finance", title: "结算专员" }
+      { id: "u-owner", name: "林业主", role: "owner", title: "建设单位项目经理", status: "active", company: "东城建设办", contact: "13800138001" },
+      { id: "u-contractor", name: "周承包", role: "contractor", title: "施工单位负责人", status: "active", company: "启明市政", contact: "13800138002" },
+      { id: "u-supervisor", name: "许监理", role: "supervisor", title: "监理工程师", status: "active", company: "正衡监理", contact: "13800138003" },
+      { id: "u-finance", name: "陈财务", role: "finance", title: "结算专员", status: "active", company: "东城建设办", contact: "13800138004" },
+      { id: "u-admin", name: "管系统", role: "admin", title: "系统管理员", status: "active", company: "平台运营", contact: "13800138000" }
     ],
+    registrationRequests: [],
     projects: [
       {
         id: "p-river",
@@ -261,18 +275,114 @@ async function handleApi(req, res, pathname) {
     const totalPaid = store.projects.reduce((sum, item) => sum + item.paidAmount, 0);
     const pendingAcceptance = store.projects.filter(item => item.status === "acceptance_requested").length;
     const pendingSettlement = store.projects.filter(item => item.status === "settlement_requested").length;
+    const pendingRegistrations = (store.registrationRequests || []).filter(item => item.status === "pending").length;
     sendJson(res, 200, {
       projects: store.projects.map(publicProject),
       users: store.users,
+      registrationRequests: store.registrationRequests || [],
       stats: {
         projectCount: store.projects.length,
         totalContract,
         totalPaid,
         pendingAcceptance,
         pendingSettlement,
+        pendingRegistrations,
         averageProgress: Math.round(store.projects.reduce((sum, item) => sum + item.progress, 0) / store.projects.length)
       }
     });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/register") {
+    try {
+      const body = await parseBody(req);
+      const companyName = requireText(body.companyName, "企业名称");
+      const contactPerson = requireText(body.contactPerson, "联系人");
+      const contactInfo = requireText(body.contactInfo, "联系方式");
+
+      if (!store.registrationRequests) {
+        store.registrationRequests = [];
+      }
+
+      const existingPending = store.registrationRequests.find(
+        req => req.companyName === companyName && req.status === "pending"
+      );
+      if (existingPending) {
+        throw new Error("该企业已有待审批的注册申请，请耐心等待");
+      }
+
+      const existingUser = store.users.find(u => u.company === companyName);
+      if (existingUser) {
+        throw new Error("该企业已注册账号，请勿重复申请");
+      }
+
+      const request = {
+        id: makeId("reg"),
+        companyName,
+        contactPerson,
+        contactInfo,
+        status: "pending",
+        statusText: REGISTRATION_STATUS.pending,
+        submittedAt: now(),
+        reviewedBy: "",
+        reviewedAt: "",
+        rejectReason: ""
+      };
+      store.registrationRequests.unshift(request);
+      writeStore(store);
+      sendJson(res, 200, { request });
+    } catch (error) {
+      sendError(res, 400, error.message);
+    }
+    return;
+  }
+
+  const regMatch = pathname.match(/^\/api\/registration-requests\/([^/]+)\/(approve|reject)$/);
+  if (regMatch && req.method === "POST") {
+    try {
+      const body = await parseBody(req);
+      const requestId = decodeURIComponent(regMatch[1]);
+      const action = regMatch[2];
+      const reviewedBy = requireText(body.reviewedBy, "审批人");
+
+      const request = (store.registrationRequests || []).find(r => r.id === requestId);
+      if (!request) {
+        throw new Error("注册申请不存在");
+      }
+      if (request.status !== "pending") {
+        throw new Error("该申请已处理，不能重复审批");
+      }
+
+      if (action === "approve") {
+        request.status = "approved";
+        request.statusText = REGISTRATION_STATUS.approved;
+        request.reviewedBy = reviewedBy;
+        request.reviewedAt = now();
+
+        const newUser = {
+          id: makeId("u"),
+          name: request.contactPerson,
+          role: "contractor",
+          title: "施工单位负责人",
+          status: "active",
+          company: request.companyName,
+          contact: request.contactInfo
+        };
+        store.users.push(newUser);
+      } else {
+        const rejectReason = requireText(body.rejectReason, "拒绝原因");
+        request.status = "rejected";
+        request.statusText = REGISTRATION_STATUS.rejected;
+        request.reviewedBy = reviewedBy;
+        request.reviewedAt = now();
+        request.rejectReason = rejectReason;
+      }
+
+      writeStore(store);
+      sendJson(res, 200, { request, users: store.users });
+    } catch (error) {
+      sendError(res, 400, error.message);
+    }
     return;
   }
 
@@ -291,6 +401,15 @@ async function handleApi(req, res, pathname) {
   try {
     const body = await parseBody(req);
     const action = match[2];
+
+    const contractorActions = ["progress", "acceptance", "settlement"];
+    if (contractorActions.includes(action)) {
+      const reporterName = body.reporter || body.requestedBy || "";
+      const user = store.users.find(u => u.name === reporterName);
+      if (user && user.status !== "active") {
+        throw new Error("账号未激活，无法进行操作，请联系管理员");
+      }
+    }
 
     if (action === "progress") {
       if (project.status === "settled") {

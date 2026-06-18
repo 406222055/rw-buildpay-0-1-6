@@ -3,8 +3,27 @@ CREATE TABLE users (
   name VARCHAR(80) NOT NULL,
   role VARCHAR(40) NOT NULL,
   title VARCHAR(120) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  company VARCHAR(160),
+  contact VARCHAR(80),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE registration_requests (
+  id VARCHAR(40) PRIMARY KEY,
+  company_name VARCHAR(160) NOT NULL,
+  contact_person VARCHAR(80) NOT NULL,
+  contact_info VARCHAR(80) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  status_text VARCHAR(40) NOT NULL DEFAULT '待审批',
+  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_by VARCHAR(80),
+  reviewed_at TIMESTAMP,
+  reject_reason TEXT
+);
+
+CREATE INDEX idx_registration_status ON registration_requests(status);
+CREATE INDEX idx_registration_company ON registration_requests(company_name);
 
 CREATE TABLE projects (
   id VARCHAR(40) PRIMARY KEY,
@@ -87,11 +106,12 @@ CREATE INDEX idx_acceptance_project_status ON acceptance_requests(project_id, st
 CREATE INDEX idx_settlement_project_status ON settlement_requests(project_id, status);
 CREATE INDEX idx_events_project_created ON project_events(project_id, created_at);
 
-INSERT INTO users (id, name, role, title) VALUES
-  ('u-owner', '林业主', 'owner', '建设单位项目经理'),
-  ('u-contractor', '周承包', 'contractor', '施工单位负责人'),
-  ('u-supervisor', '许监理', 'supervisor', '监理工程师'),
-  ('u-finance', '陈财务', 'finance', '结算专员');
+INSERT INTO users (id, name, role, title, status, company, contact) VALUES
+  ('u-owner', '林业主', 'owner', '建设单位项目经理', 'active', '东城建设办', '13800138001'),
+  ('u-contractor', '周承包', 'contractor', '施工单位负责人', 'active', '启明市政', '13800138002'),
+  ('u-supervisor', '许监理', 'supervisor', '监理工程师', 'active', '正衡监理', '13800138003'),
+  ('u-finance', '陈财务', 'finance', '结算专员', 'active', '东城建设办', '13800138004'),
+  ('u-admin', '管系统', 'admin', '系统管理员', 'active', '平台运营', '13800138000');
 
 INSERT INTO projects (
   id, code, name, owner, contractor, supervisor, contract_amount, paid_amount,
